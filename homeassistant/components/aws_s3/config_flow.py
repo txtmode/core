@@ -35,6 +35,7 @@ from .const import (
     CONF_SECRET_ACCESS_KEY,
     CONF_USE_DEFAULT_CREDENTIALS,
     DEFAULT_ENDPOINT_URL,
+    DEFAULT_USE_DEFAULT_CREDENTIALS,
     DESCRIPTION_AWS_S3_DOCS_URL,
     DESCRIPTION_BOTO3_DOCS_URL,
     DOMAIN,
@@ -44,7 +45,7 @@ from .helpers import is_transient_error, region_from_endpoint
 STEP_USER_DATA_SCHEMA = probatio.Schema(
     {
         probatio.Optional(
-            CONF_USE_DEFAULT_CREDENTIALS, default=False
+            CONF_USE_DEFAULT_CREDENTIALS, default=DEFAULT_USE_DEFAULT_CREDENTIALS
         ): BooleanSelector(),
         probatio.Optional(CONF_ACCESS_KEY_ID): cv.string,
         probatio.Optional(probatio.Secret(CONF_SECRET_ACCESS_KEY)): TextSelector(
@@ -140,9 +141,8 @@ class S3ConfigFlow(ConfigFlow, domain=DOMAIN):
                         # Credentials are resolved at runtime, nothing to store
                         data.pop(CONF_ACCESS_KEY_ID, None)
                         data.pop(CONF_SECRET_ACCESS_KEY, None)
-                    else:
-                        # Do not persist default values
-                        data.pop(CONF_USE_DEFAULT_CREDENTIALS)
+                    # The flag itself is always stored, so a build that ships a
+                    # different default does not reinterpret existing entries
                     if not normalized_prefix:
                         # Do not persist empty optional values
                         data.pop(CONF_PREFIX, None)

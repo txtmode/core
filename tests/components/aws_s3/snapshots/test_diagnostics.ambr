@@ -29,6 +29,7 @@
       'bucket': 'test',
       'endpoint_url': 'https://s3.eu-south-1.amazonaws.com',
       'secret_access_key': '**REDACTED**',
+      'use_default_credentials': False,
     }),
     'coordinator_data': dict({
       'all_backups_size': 1048576,

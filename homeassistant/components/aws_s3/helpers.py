@@ -11,7 +11,11 @@ from botocore.exceptions import ClientError
 
 from homeassistant.components.backup import AgentBackup
 
-from .const import CONF_USE_DEFAULT_CREDENTIALS, CONF_USE_IAM_ROLE
+from .const import (
+    CONF_USE_DEFAULT_CREDENTIALS,
+    CONF_USE_IAM_ROLE,
+    DEFAULT_USE_DEFAULT_CREDENTIALS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,7 +50,10 @@ def use_default_credentials(data: Mapping[str, Any]) -> bool:
     the same option, so it is accepted as a deprecated alias.
     """
     return bool(
-        data.get(CONF_USE_DEFAULT_CREDENTIALS, data.get(CONF_USE_IAM_ROLE, False))
+        data.get(
+            CONF_USE_DEFAULT_CREDENTIALS,
+            data.get(CONF_USE_IAM_ROLE, DEFAULT_USE_DEFAULT_CREDENTIALS),
+        )
     )
 
 # Error codes of failures that are worth retrying

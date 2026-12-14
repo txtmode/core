@@ -16,6 +16,7 @@ CONFIG_ENTRY_DATA = {
     CONF_SECRET_ACCESS_KEY: "TestTestTestTestTestTestTestTestTestTest",
     CONF_ENDPOINT_URL: "https://s3.eu-south-1.amazonaws.com",
     CONF_BUCKET: "test",
+    CONF_USE_DEFAULT_CREDENTIALS: False,
 }
 
 # What users submit to the flow (can include empty prefix)
