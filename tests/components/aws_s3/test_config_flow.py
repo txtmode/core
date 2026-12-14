@@ -4,10 +4,12 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from botocore.exceptions import (
+    BotoCoreError,
     ClientError,
     CredentialRetrievalError,
     EndpointConnectionError,
     NoCredentialsError,
+    NoRegionError,
     ParamValidationError,
     PartialCredentialsError,
 )
@@ -103,6 +105,8 @@ async def test_flow(
         result = await _async_start_flow(hass, user_input)
 
         assert patched_create_client.call_args.kwargs["config"].warm_up_loader_caches
+        # The endpoint names the region, so botocore never has to look it up
+        assert patched_create_client.call_args.kwargs["region_name"] == "eu-south-1"
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == expected_title
@@ -149,6 +153,7 @@ async def test_flow_default_credentials(
     # validated with the same identity the entry will use later
     assert "aws_access_key_id" not in patched_create_client.call_args.kwargs
     assert "aws_secret_access_key" not in patched_create_client.call_args.kwargs
+    assert patched_create_client.call_args.kwargs["region_name"] == "eu-south-1"
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == expected_title
@@ -215,6 +220,8 @@ async def test_flow_missing_credentials(
             EndpointConnectionError(endpoint_url="http://example.com"),
             {CONF_ENDPOINT_URL: "cannot_connect"},
         ),
+        (NoRegionError(), {CONF_ENDPOINT_URL: "cannot_connect"}),
+        (BotoCoreError(), {CONF_ENDPOINT_URL: "cannot_connect"}),
     ],
 )
 async def test_flow_create_client_errors(

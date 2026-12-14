@@ -6,10 +6,12 @@ from typing import Any, cast
 from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 from botocore.exceptions import (
+    BotoCoreError,
     ClientError,
     ConnectionError,
     CredentialRetrievalError,
     NoCredentialsError,
+    NoRegionError,
     ParamValidationError,
     PartialCredentialsError,
 )
@@ -23,12 +25,11 @@ from .const import (
     CONF_BUCKET,
     CONF_ENDPOINT_URL,
     CONF_SECRET_ACCESS_KEY,
-    CONF_USE_DEFAULT_CREDENTIALS,
     DATA_BACKUP_AGENT_LISTENERS,
     DOMAIN,
 )
 from .coordinator import S3ConfigEntry, S3DataUpdateCoordinator
-from .helpers import is_transient_error
+from .helpers import is_transient_error, region_from_endpoint, use_default_credentials
 
 _PLATFORMS = (Platform.SENSOR,)
 
@@ -39,14 +40,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: S3ConfigEntry) -> None:
     """Set up S3 from a config entry."""
 
     data = cast(dict, entry.data)
+    default_credentials = use_default_credentials(data)
     try:
         session = AioSession()
         client_kwargs: dict[str, Any] = {
             "endpoint_url": data.get(CONF_ENDPOINT_URL),
             "config": AioConfig(warm_up_loader_caches=True),
         }
+        # The endpoint normally names the region, so no metadata lookup is
+        # needed to sign the requests
+        if region := region_from_endpoint(data.get(CONF_ENDPOINT_URL)):
+            client_kwargs["region_name"] = region
         # Passing no keys lets botocore resolve the credentials itself
-        if not data.get(CONF_USE_DEFAULT_CREDENTIALS, False):
+        if not default_credentials:
             client_kwargs["aws_secret_access_key"] = data[CONF_SECRET_ACCESS_KEY]
             client_kwargs["aws_access_key_id"] = data[CONF_ACCESS_KEY_ID]
         # pylint: disable-next=unnecessary-dunder-call
@@ -72,7 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: S3ConfigEntry) -> None:
             translation_key="invalid_credentials",
         ) from err
     except NoCredentialsError as err:
-        if data.get(CONF_USE_DEFAULT_CREDENTIALS, False):
+        if default_credentials:
             # An empty chain in this mode usually means a metadata endpoint
             # that is temporarily unreachable, so retry rather than give up
             raise ConfigEntryNotReady(
@@ -101,12 +107,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: S3ConfigEntry) -> None:
                 translation_key="invalid_bucket_name",
             ) from err
         raise
+    except NoRegionError as err:
+        # No region in the endpoint URL, the environment or the metadata
+        # service: the requests cannot be signed and nothing about it is
+        # temporary, so retrying setup would never succeed
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_endpoint_url",
+        ) from err
     except ValueError as err:
         raise ConfigEntryError(
             translation_domain=DOMAIN,
             translation_key="invalid_endpoint_url",
         ) from err
     except ConnectionError as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+        ) from err
+    except BotoCoreError as err:
+        # Anything else botocore raises while building the client is a
+        # connection or provider problem, not a reason to disable the agent
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="cannot_connect",

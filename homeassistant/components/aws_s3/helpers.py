@@ -2,6 +2,8 @@
 
 import json
 import logging
+import re
+from collections.abc import Mapping
 from typing import Any
 
 from aiobotocore.client import AioBaseClient as S3Client
@@ -9,10 +11,43 @@ from botocore.exceptions import ClientError
 
 from homeassistant.components.backup import AgentBackup
 
+from .const import CONF_USE_DEFAULT_CREDENTIALS, CONF_USE_IAM_ROLE
+
 _LOGGER = logging.getLogger(__name__)
 
 # ClientError codes that only concern a single metadata file
 _SKIPPABLE_ERROR_CODES = frozenset({"404", "InvalidObjectState", "NoSuchKey"})
+
+# Standard endpoints name the region, including the dualstack and FIPS variants
+_S3_ENDPOINT_REGION_RE = re.compile(
+    r"s3[.\-](?:dualstack[.\-]|fips[.\-])?([a-z]{2}-[a-z\-]+-\d+)\.amazonaws\.com"
+)
+
+
+def region_from_endpoint(endpoint_url: str | None) -> str | None:
+    """Return the region named by an S3 endpoint URL, if there is one.
+
+    Signing a request needs a region. Without one, botocore falls back to the
+    environment and then to the instance metadata service, which is an extra
+    round trip that can fail on an instance whose role is otherwise readable,
+    and is avoidable whenever the endpoint URL already names the region.
+    """
+    if not endpoint_url:
+        return None
+    if match := _S3_ENDPOINT_REGION_RE.search(endpoint_url):
+        return match.group(1)
+    return None
+
+
+def use_default_credentials(data: Mapping[str, Any]) -> bool:
+    """Return whether the entry lets botocore resolve the credentials itself.
+
+    Entries created by earlier builds of this fork stored `use_iam_role` for
+    the same option, so it is accepted as a deprecated alias.
+    """
+    return bool(
+        data.get(CONF_USE_DEFAULT_CREDENTIALS, data.get(CONF_USE_IAM_ROLE, False))
+    )
 
 # Error codes of failures that are worth retrying
 _TRANSIENT_ERROR_CODES = frozenset(

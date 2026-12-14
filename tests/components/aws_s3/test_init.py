@@ -3,10 +3,12 @@
 from unittest.mock import AsyncMock, patch
 
 from botocore.exceptions import (
+    BotoCoreError,
     ClientError,
     CredentialRetrievalError,
     EndpointConnectionError,
     NoCredentialsError,
+    NoRegionError,
     ParamValidationError,
     PartialCredentialsError,
 )
@@ -22,7 +24,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from . import setup_integration
-from .const import CONFIG_ENTRY_DATA, CONFIG_ENTRY_DATA_DEFAULT_CREDENTIALS
+from .const import (
+    CONFIG_ENTRY_DATA,
+    CONFIG_ENTRY_DATA_DEFAULT_CREDENTIALS,
+    CONFIG_ENTRY_DATA_LEGACY_IAM_ROLE,
+)
 
 
 async def test_load_unload_config_entry(
@@ -55,6 +61,8 @@ async def test_load_unload_config_entry(
             ConfigEntryState.SETUP_ERROR,
         ),
         (ValueError(), ConfigEntryState.SETUP_ERROR),
+        (NoRegionError(), ConfigEntryState.SETUP_ERROR),
+        (BotoCoreError(), ConfigEntryState.SETUP_RETRY),
         (NoCredentialsError(), ConfigEntryState.SETUP_ERROR),
         (
             PartialCredentialsError(provider="env", cred_var="AWS_SECRET_ACCESS_KEY"),
@@ -106,6 +114,8 @@ async def test_setup_entry_create_client_errors(
     ("entry_data", "expected_credentials"),
     [
         (CONFIG_ENTRY_DATA_DEFAULT_CREDENTIALS, {}),
+        # Entries created before the option was renamed must keep working
+        (CONFIG_ENTRY_DATA_LEGACY_IAM_ROLE, {}),
         (
             CONFIG_ENTRY_DATA,
             {
@@ -114,7 +124,7 @@ async def test_setup_entry_create_client_errors(
             },
         ),
     ],
-    ids=["default_credentials", "static_keys"],
+    ids=["default_credentials", "legacy_iam_role", "static_keys"],
 )
 async def test_setup_entry_passes_expected_credentials(
     hass: HomeAssistant,
@@ -140,6 +150,8 @@ async def test_setup_entry_passes_expected_credentials(
         if key.startswith("aws_")
     }
     assert credentials == expected_credentials
+    # The region comes from the endpoint URL, not from a metadata lookup
+    assert create_client.call_args.kwargs["region_name"] == "eu-south-1"
 
 
 @pytest.mark.parametrize(

@@ -12,6 +12,9 @@ CONF_SECRET_ACCESS_KEY = "secret_access_key"
 CONF_ENDPOINT_URL = "endpoint_url"
 CONF_BUCKET = "bucket"
 CONF_USE_DEFAULT_CREDENTIALS = "use_default_credentials"
+# Deprecated: earlier builds of this fork called the option `use_iam_role`, so
+# entries created by them still carry this key. Setup accepts it as an alias.
+CONF_USE_IAM_ROLE = "use_iam_role"
 
 AWS_DOMAIN = "amazonaws.com"
 DEFAULT_ENDPOINT_URL = f"https://s3.eu-central-1.{AWS_DOMAIN}/"

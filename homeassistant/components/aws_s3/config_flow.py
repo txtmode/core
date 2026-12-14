@@ -6,10 +6,12 @@ from urllib.parse import urlparse
 from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 from botocore.exceptions import (
+    BotoCoreError,
     ClientError,
     ConnectionError,
     CredentialRetrievalError,
     NoCredentialsError,
+    NoRegionError,
     ParamValidationError,
     PartialCredentialsError,
 )
@@ -37,7 +39,7 @@ from .const import (
     DESCRIPTION_BOTO3_DOCS_URL,
     DOMAIN,
 )
-from .helpers import is_transient_error
+from .helpers import is_transient_error, region_from_endpoint
 
 STEP_USER_DATA_SCHEMA = probatio.Schema(
     {
@@ -96,6 +98,12 @@ class S3ConfigFlow(ConfigFlow, domain=DOMAIN):
                         "endpoint_url": user_input.get(CONF_ENDPOINT_URL),
                         "config": AioConfig(warm_up_loader_caches=True),
                     }
+                    # The endpoint names the region, so validating the bucket
+                    # never depends on a metadata service lookup
+                    if region := region_from_endpoint(
+                        user_input.get(CONF_ENDPOINT_URL)
+                    ):
+                        client_kwargs["region_name"] = region
                     if not use_default_credentials:
                         client_kwargs["aws_secret_access_key"] = user_input[
                             CONF_SECRET_ACCESS_KEY
@@ -120,7 +128,11 @@ class S3ConfigFlow(ConfigFlow, domain=DOMAIN):
                         errors[CONF_BUCKET] = "invalid_bucket_name"
                 except ValueError:
                     errors[CONF_ENDPOINT_URL] = "invalid_endpoint_url"
-                except ConnectionError:
+                except ConnectionError, NoRegionError:
+                    errors[CONF_ENDPOINT_URL] = "cannot_connect"
+                except BotoCoreError:
+                    # Any other botocore failure is a connection or provider
+                    # problem: report it instead of letting the flow 500
                     errors[CONF_ENDPOINT_URL] = "cannot_connect"
                 else:
                     data = dict(user_input)
